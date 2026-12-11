@@ -43,8 +43,11 @@ public class OpenApiConfig {
                 operation.addParametersItem(new HeaderParameter()
                         .name(DeviceId.HEADER)
                         .required(true)
-                        .description("앱 설치마다 하나인 기기 식별자 (최대 " + DeviceId.MAX_LENGTH + "자)")
-                        .schema(new StringSchema().maxLength(DeviceId.MAX_LENGTH).example("swagger-test")));
+                        .description("앱 설치마다 하나인 기기 식별자: 영문·숫자·'-'·'_' " + DeviceId.MIN_LENGTH + "~"
+                                + DeviceId.MAX_LENGTH + "자 (앱이 설치 시 만든 UUID)")
+                        .schema(new StringSchema().minLength(DeviceId.MIN_LENGTH).maxLength(DeviceId.MAX_LENGTH)
+                                .pattern(DeviceId.FORMAT.pattern())
+                                .example("3f2b8c1e-9d4a-4f6b-8a1e-2c7d5e9f0a13")));
             }
             return operation;
         };

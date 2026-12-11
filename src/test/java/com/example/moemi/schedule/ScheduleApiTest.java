@@ -31,7 +31,7 @@ import com.example.moemi.schedule.travel.TravelPreferenceRepository;
 @Import(FixedClockConfig.class)
 class ScheduleApiTest {
 
-    private static final String DEVICE = "device-a";
+    private static final String DEVICE = "device-a-0000000000";
 
     @Autowired
     private MockMvc mvc;
@@ -65,7 +65,7 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.title").value("강남 미팅(변경)"))
                 .andExpect(jsonPath("$.place").value(nullValue()));
 
-        mvc.perform(get("/api/schedules/" + id).header(DeviceId.HEADER, "device-b"))
+        mvc.perform(get("/api/schedules/" + id).header(DeviceId.HEADER, "device-b-0000000000"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_NOT_FOUND"));
 

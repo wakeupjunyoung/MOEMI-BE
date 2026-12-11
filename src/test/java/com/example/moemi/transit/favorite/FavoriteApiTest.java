@@ -38,7 +38,7 @@ import com.example.moemi.transit.tago.TagoClient;
 @AutoConfigureMockMvc
 class FavoriteApiTest {
 
-    private static final String DEVICE = "device-a";
+    private static final String DEVICE = "device-a-0000000000";
 
     @Autowired
     private MockMvc mvc;
@@ -122,7 +122,7 @@ class FavoriteApiTest {
     void anotherDevicesFavoriteIsNotFound() throws Exception {
         Number id = readId(add(DEVICE, stopRoute("GJB5000001", "광주역", "GJB300", "302", null)));
 
-        mvc.perform(delete("/api/transit/favorites/" + id).header(DeviceId.HEADER, "device-b"))
+        mvc.perform(delete("/api/transit/favorites/" + id).header(DeviceId.HEADER, "device-b-0000000000"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("FAVORITE_NOT_FOUND"));
     }

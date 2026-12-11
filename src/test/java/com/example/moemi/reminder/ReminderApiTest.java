@@ -38,7 +38,7 @@ import com.example.moemi.schedule.ScheduleRepository;
 @Import(FixedClockConfig.class)
 class ReminderApiTest {
 
-    private static final String DEVICE = "device-r";
+    private static final String DEVICE = "device-r-0000000000";
 
     @Autowired
     private MockMvc mvc;

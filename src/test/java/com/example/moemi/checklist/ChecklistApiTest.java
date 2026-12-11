@@ -38,7 +38,7 @@ import com.example.moemi.lifeindex.LifeIndexType;
 @AutoConfigureMockMvc
 class ChecklistApiTest {
 
-    private static final String DEVICE = "device-a";
+    private static final String DEVICE = "device-a-0000000000";
     private static final LocalDate DATE = LocalDate.of(2026, 10, 6);
     private static final String REGION = "1233000000";
 
@@ -77,7 +77,7 @@ class ChecklistApiTest {
         givenHighUv();
         open(DEVICE, null);
         open(DEVICE, 7L).andExpect(jsonPath("$.scheduleId").value(7));
-        open("device-b", null);
+        open("device-b-0000000000", null);
 
         mvc.perform(get("/api/checklists").header(DeviceId.HEADER, DEVICE).param("date", DATE.toString()))
                 .andExpect(status().isOk())
@@ -134,7 +134,7 @@ class ChecklistApiTest {
         givenHighUv();
         Number id = readId(open(DEVICE, null));
 
-        mvc.perform(get("/api/checklists/" + id).header(DeviceId.HEADER, "device-b"))
+        mvc.perform(get("/api/checklists/" + id).header(DeviceId.HEADER, "device-b-0000000000"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CHECKLIST_NOT_FOUND"));
     }
