@@ -52,8 +52,9 @@ public class Checklist {
     private LocalDate date;
 
     /**
-     * The schedule (feature 5) this checklist is for, or {@code null} for the whole day.
-     * Not a foreign key until schedules exist; a dangling id means "연결된 일정 없음".
+     * The schedule (feature 5) this checklist is for, or {@code null} for the whole day. Checked when the
+     * checklist is opened; the checklist is deleted with the schedule, or when the schedule no longer
+     * occurs on this date.
      */
     private Long scheduleId;
 

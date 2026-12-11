@@ -20,6 +20,8 @@ import com.example.moemi.common.web.DeviceId;
 import com.example.moemi.lifeindex.DayLookup;
 import com.example.moemi.lifeindex.LifeIndexService;
 import com.example.moemi.lifeindex.Region;
+import com.example.moemi.schedule.Schedule;
+import com.example.moemi.schedule.ScheduleRepository;
 
 /**
  * Feature 2: pre-departure checklists. Methods that need life indices look them up before opening
@@ -29,20 +31,28 @@ import com.example.moemi.lifeindex.Region;
 public class ChecklistService {
 
     private final ChecklistRepository checklistRepository;
+    private final ScheduleRepository scheduleRepository;
     private final LifeIndexService lifeIndexService;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
-    public ChecklistService(ChecklistRepository checklistRepository, LifeIndexService lifeIndexService,
-            PlatformTransactionManager transactionManager, Clock clock) {
+    public ChecklistService(ChecklistRepository checklistRepository, ScheduleRepository scheduleRepository,
+            LifeIndexService lifeIndexService, PlatformTransactionManager transactionManager, Clock clock) {
         this.checklistRepository = checklistRepository;
+        this.scheduleRepository = scheduleRepository;
         this.lifeIndexService = lifeIndexService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
-    /** Returns the checklist for the date (and schedule), creating it with recommendations the first time. */
+    /**
+     * Returns the checklist for the date (and schedule), creating it with recommendations the first time.
+     * A schedule must be the device's own and occur on the date; its checklists are deleted with it.
+     */
     public ChecklistResponse open(DeviceId deviceId, OpenChecklistRequest request) {
+        if (request.scheduleId() != null) {
+            requireScheduleOn(deviceId, request.scheduleId(), request.date());
+        }
         Region region = Region.require(request.regionCode());
         RecommendationResult recommendations = recommend(region, request.date());
         return transactionTemplate.execute(status -> {
@@ -123,6 +133,14 @@ public class ChecklistService {
             return RecommendationResult.noData();
         }
         return RecommendationResult.ok(PackingRecommender.recommend(lookup.day()));
+    }
+
+    private void requireScheduleOn(DeviceId deviceId, Long scheduleId, LocalDate date) {
+        Schedule schedule = scheduleRepository.findByIdAndDeviceId(scheduleId, deviceId.value())
+                .orElseThrow(() -> ApiException.notFound("SCHEDULE_NOT_FOUND", "일정을 찾을 수 없습니다."));
+        if (!schedule.occursOn(date)) {
+            throw ApiException.badRequest("SCHEDULE_DATE_MISMATCH", "선택한 날짜에는 이 일정이 없습니다.");
+        }
     }
 
     /** Another device's checklist is reported as missing, not forbidden, so ids cannot be probed. */
