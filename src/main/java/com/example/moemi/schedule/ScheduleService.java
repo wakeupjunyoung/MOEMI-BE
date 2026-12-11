@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.moemi.common.error.ApiException;
 import com.example.moemi.common.web.DeviceId;
 import com.example.moemi.hazard.GeoPoint;
+import com.example.moemi.reminder.ReminderAnchor;
 import com.example.moemi.reminder.ReminderOffsets;
 import com.example.moemi.schedule.dto.CalendarDayResponse;
 import com.example.moemi.schedule.dto.ConflictResponse;
@@ -55,7 +56,7 @@ public class ScheduleService {
 
     /**
      * Saves a schedule. When it conflicts with others, the user must have confirmed the warning
-     * ({@code overlapConfirmed}); the schedule is then saved and the conflicts returned as a warning.
+     * ({@code conflictConfirmed}); the schedule is then saved and the conflicts returned as a warning.
      */
     @Transactional
     public ScheduleResponse create(DeviceId deviceId, ScheduleRequest request) {
@@ -64,22 +65,32 @@ public class ScheduleService {
         Schedule schedule = Schedule.create(deviceId.value(), draft, now());
         schedule.changeReminder(request.reminderEnabled(), request.reminderAnchor(), offsets, now());
         List<ScheduleConflict> conflicts = conflictsOf(deviceId.value(), schedule);
-        requireConfirmed(conflicts, request.isOverlapConfirmed());
+        requireConfirmed(conflicts, request.isConflictConfirmed());
         scheduleRepository.save(schedule);
         return ScheduleResponse.from(schedule, conflicts);
     }
 
-    /** Replaces the whole schedule (every occurrence of a repeating one). Same conflict rule as create. */
+    /**
+     * Replaces the schedule's contents (every occurrence of a repeating one). Same conflict rule as create.
+     * Reminder fields left out ({@code null}) keep their current values, so an edit screen that does not
+     * show them never resets a reminder set with PUT /api/reminders/schedules/{id}. Checklists opened for
+     * dates the schedule no longer occurs on are deleted.
+     */
     @Transactional
     public ScheduleResponse update(DeviceId deviceId, Long scheduleId, ScheduleRequest request) {
         ScheduleDraft draft = validated(request.toDraft());
-        List<Integer> offsets = ReminderOffsets.normalize(request.reminderOffsetsMinutes());
         Schedule schedule = getOwned(deviceId, scheduleId);
+        Boolean enabled = request.reminderEnabled() != null ? request.reminderEnabled() : schedule.getReminderEnabled();
+        ReminderAnchor anchor = request.reminderAnchor() != null ? request.reminderAnchor() : schedule.getReminderAnchor();
+        List<Integer> offsets = request.reminderOffsetsMinutes() != null
+                ? ReminderOffsets.normalize(request.reminderOffsetsMinutes())
+                : List.copyOf(schedule.getReminderOffsets());
         schedule.update(draft, now());
-        schedule.changeReminder(request.reminderEnabled(), request.reminderAnchor(), offsets, now());
+        schedule.changeReminder(enabled, anchor, offsets, now());
         List<ScheduleConflict> conflicts = conflictsOf(deviceId.value(), schedule);
         // Throwing rolls the change back.
-        requireConfirmed(conflicts, request.isOverlapConfirmed());
+        requireConfirmed(conflicts, request.isConflictConfirmed());
+        checklistLinks.deleteOrphaned(schedule);
         return ScheduleResponse.from(schedule, conflicts);
     }
 
@@ -91,9 +102,12 @@ public class ScheduleService {
         return conflictsOf(deviceId.value(), candidate, scheduleId).stream().map(ConflictResponse::from).toList();
     }
 
+    /** Deletes the schedule with every checklist opened for it. */
     @Transactional
     public void delete(DeviceId deviceId, Long scheduleId) {
-        scheduleRepository.delete(getOwned(deviceId, scheduleId));
+        Schedule schedule = getOwned(deviceId, scheduleId);
+        checklistLinks.deleteAll(deviceId.value(), schedule.getId());
+        scheduleRepository.delete(schedule);
     }
 
     @Transactional(readOnly = true)
@@ -110,10 +124,18 @@ public class ScheduleService {
         return byDate.entrySet().stream().map(e -> CalendarDayResponse.from(e.getKey(), e.getValue())).toList();
     }
 
+    /**
+     * The schedules starting on the date. Conflict warnings also cover the neighbouring days, so a
+     * schedule running past midnight, or preparation starting the evening before, is still warned about.
+     */
     @Transactional(readOnly = true)
     public TimelineResponse timeline(DeviceId deviceId, LocalDate date) {
-        List<Occurrence> occurrences = occurrences(deviceId.value(), date, date);
-        return TimelineResponse.from(date, occurrences, checklistLinks.find(deviceId.value(), List.of(date)));
+        List<Occurrence> around = occurrences(deviceId.value(), date.minusDays(1), date.plusDays(1));
+        List<Occurrence> onDate = around.stream().filter(o -> o.date().equals(date)).toList();
+        List<ScheduleConflict> conflicts = ScheduleConflict.find(around).stream()
+                .filter(c -> onDate.stream().anyMatch(c::involves))
+                .toList();
+        return TimelineResponse.from(date, onDate, conflicts, checklistLinks.find(deviceId.value(), List.of(date)));
     }
 
     /**
@@ -149,9 +171,7 @@ public class ScheduleService {
     /** Every occurrence of the device's schedules from {@code from} to {@code to}, in time order. */
     @Transactional(readOnly = true)
     public List<Occurrence> occurrences(String deviceId, LocalDate from, LocalDate to) {
-        List<Schedule> schedules = scheduleRepository.findByDeviceIdAndDateLessThanEqual(deviceId, to).stream()
-                .filter(schedule -> schedule.occursOnOrAfter(from))
-                .toList();
+        List<Schedule> schedules = scheduleRepository.findCandidates(deviceId, from, to);
         List<Occurrence> occurrences = new ArrayList<>();
         for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
             for (Schedule schedule : schedules) {
@@ -170,7 +190,8 @@ public class ScheduleService {
 
     /**
      * Conflicts between the candidate and the device's other schedules: on its date, or for a repeating
-     * schedule on its occurrences in the next {@value #CONFLICT_CHECK_DAYS} days.
+     * schedule on its occurrences in the next {@value #CONFLICT_CHECK_DAYS} days. Each occurrence is
+     * compared with the day before and after as well, for schedules that cross midnight.
      *
      * @param excludeId the schedule being edited, which must not conflict with itself
      */
@@ -180,7 +201,7 @@ public class ScheduleService {
                 : later(candidate.getDate(), LocalDate.now(clock));
         LocalDate to = candidate.getRepeatType() == RepeatType.NONE ? from : from.plusDays(CONFLICT_CHECK_DAYS - 1);
 
-        List<Occurrence> others = occurrences(deviceId, from, to).stream()
+        List<Occurrence> others = occurrences(deviceId, from.minusDays(1), to.plusDays(1)).stream()
                 .filter(o -> o.schedule() != candidate)
                 .filter(o -> excludeId == null || !excludeId.equals(o.schedule().getId()))
                 .toList();
@@ -191,9 +212,11 @@ public class ScheduleService {
             }
             Occurrence mine = new Occurrence(candidate, day);
             LocalDate date = day;
-            List<Occurrence> sameDay = new ArrayList<>(others.stream().filter(o -> o.date().equals(date)).toList());
-            sameDay.add(mine);
-            ScheduleConflict.find(sameDay).stream().filter(c -> c.involves(mine)).forEach(conflicts::add);
+            List<Occurrence> nearby = new ArrayList<>(others.stream()
+                    .filter(o -> !o.date().isBefore(date.minusDays(1)) && !o.date().isAfter(date.plusDays(1)))
+                    .toList());
+            nearby.add(mine);
+            ScheduleConflict.find(nearby).stream().filter(c -> c.involves(mine)).forEach(conflicts::add);
         }
         return conflicts;
     }
@@ -205,12 +228,13 @@ public class ScheduleService {
         throw new ApiException(HttpStatus.CONFLICT, "SCHEDULE_CONFLICT",
                 ConflictResponse.from(conflicts.get(0)).message()
                         + (conflicts.size() > 1 ? " 외 " + (conflicts.size() - 1) + "건" : "")
-                        + " 확인 후 overlapConfirmed=true로 다시 저장해 주세요.");
+                        + " 확인 후 conflictConfirmed=true로 다시 저장해 주세요.");
     }
 
     private static ScheduleDraft validated(ScheduleDraft draft) {
-        if (draft.endTime() != null && !draft.endTime().isAfter(draft.startTime())) {
-            throw ApiException.badRequest("INVALID_TIME", "종료 시각은 시작 시각보다 늦어야 합니다.");
+        // An end earlier than the start means the next day (22:00 to 01:00); only an equal end is ambiguous.
+        if (draft.endTime() != null && draft.endTime().equals(draft.startTime())) {
+            throw ApiException.badRequest("INVALID_TIME", "종료 시각은 시작 시각과 같을 수 없습니다.");
         }
         if (draft.repeatType() != RepeatType.NONE && draft.repeatUntil() != null
                 && draft.repeatUntil().isBefore(draft.date())) {

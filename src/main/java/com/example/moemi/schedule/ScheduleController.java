@@ -64,7 +64,7 @@ public class ScheduleController {
         return scheduleService.get(deviceId, scheduleId);
     }
 
-    /** 409 SCHEDULE_CONFLICT when it conflicts and {@code overlapConfirmed} is not true. */
+    /** 409 SCHEDULE_CONFLICT when it conflicts and {@code conflictConfirmed} is not true. */
     @PostMapping
     public ScheduleResponse create(DeviceId deviceId, @Valid @RequestBody ScheduleRequest request) {
         return scheduleService.create(deviceId, request);

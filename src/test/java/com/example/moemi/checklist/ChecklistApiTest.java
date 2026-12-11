@@ -109,6 +109,28 @@ class ChecklistApiTest {
     }
 
     @Test
+    void scheduleChecklistsGoWithTheSchedule() throws Exception {
+        givenHighUv();
+        Long moved = schedule(DEVICE, DATE);
+        Long deleted = schedule(DEVICE, DATE);
+        open(DEVICE, moved);
+        open(DEVICE, deleted);
+        open(DEVICE, null);
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/schedules/" + moved)
+                        .header(DeviceId.HEADER, DEVICE).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"미팅\",\"date\":\"" + DATE.plusDays(1) + "\",\"startTime\":\"18:00\","
+                                + "\"conflictConfirmed\":true}"))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/schedules/" + deleted).header(DeviceId.HEADER, DEVICE))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/checklists").header(DeviceId.HEADER, DEVICE).param("date", DATE.toString()))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].scheduleId").doesNotExist());
+    }
+
+    @Test
     void itemsCanBeAddedCheckedRenamedAndRemoved() throws Exception {
         givenHighUv();
         Number id = readId(open(DEVICE, null));

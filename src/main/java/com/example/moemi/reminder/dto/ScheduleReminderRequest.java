@@ -9,7 +9,8 @@ import com.example.moemi.reminder.ReminderAnchor;
  *
  * @param enabled        {@code true}/{@code false} for this schedule
  * @param anchor         DEPARTURE or START
- * @param offsetsMinutes minutes before the anchor
+ * @param offsetsMinutes minutes before the anchor; the same values as {@code reminderOffsetsMinutes} of
+ *                       POST/PUT /api/schedules, which can set them together with the schedule
  */
 public record ScheduleReminderRequest(Boolean enabled, ReminderAnchor anchor, List<Integer> offsetsMinutes) {
 }

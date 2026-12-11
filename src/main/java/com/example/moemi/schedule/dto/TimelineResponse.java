@@ -14,10 +14,11 @@ import com.example.moemi.schedule.ScheduleConflict;
 import com.example.moemi.schedule.travel.TravelMode;
 
 /**
- * One day in time order, for the timeline screen.
+ * One day in time order, for the timeline screen: the schedules starting on the date. A schedule past
+ * midnight has an {@code endAt} on the next day, and preparation may start on the day before.
  *
  * @param blocks    what to draw: preparation, travel and the schedule itself, each as its own block
- * @param conflicts overlaps and too-tight gaps to warn about
+ * @param conflicts overlaps and too-tight gaps to warn about, including those with the neighbouring days
  */
 public record TimelineResponse(
         LocalDate date,
@@ -33,7 +34,7 @@ public record TimelineResponse(
         SCHEDULE
     }
 
-    public static TimelineResponse from(LocalDate date, List<Occurrence> occurrences,
+    public static TimelineResponse from(LocalDate date, List<Occurrence> occurrences, List<ScheduleConflict> conflicts,
             Map<ChecklistLinks.Key, ChecklistSummary> checklists) {
         List<Occurrence> sorted = occurrences.stream().sorted(Comparator.comparing(Occurrence::startAt)).toList();
         List<Block> blocks = new ArrayList<>();
@@ -53,7 +54,7 @@ public record TimelineResponse(
                 date,
                 sorted.stream().map(o -> TimelineSchedule.from(o, checklists.get(ChecklistLinks.Key.of(o)))).toList(),
                 blocks,
-                ScheduleConflict.find(sorted).stream().map(ConflictResponse::from).toList());
+                conflicts.stream().map(ConflictResponse::from).toList());
     }
 
     /** "버스 · 강남(으)로 이동". */
@@ -73,6 +74,7 @@ public record TimelineResponse(
     /**
      * @param prepStartAt when to start getting ready
      * @param departAt    when to leave
+     * @param endsNextDay the schedule ends after midnight, on the day after {@code startAt}
      * @param checklist   the feature 2 checklist opened for this schedule, or {@code null}
      */
     public record TimelineSchedule(
@@ -88,6 +90,7 @@ public record TimelineResponse(
             TravelMode travelMode,
             LocalDateTime prepStartAt,
             LocalDateTime departAt,
+            boolean endsNextDay,
             ChecklistSummary checklist) {
 
         static TimelineSchedule from(Occurrence occurrence, ChecklistSummary checklist) {
@@ -95,7 +98,7 @@ public record TimelineResponse(
             return new TimelineSchedule(schedule.getId(), schedule.getTitle(), occurrence.startAt(), occurrence.endAt(),
                     schedule.getPlace(), schedule.getMemo(), schedule.getRepeatType(), schedule.getPrepMinutes(),
                     schedule.getTravelMinutes(), schedule.getTravelMode(), occurrence.prepStartAt(), occurrence.departAt(),
-                    checklist);
+                    schedule.endsNextDay(), checklist);
         }
     }
 }

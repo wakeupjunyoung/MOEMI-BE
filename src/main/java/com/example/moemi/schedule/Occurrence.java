@@ -12,9 +12,12 @@ public record Occurrence(Schedule schedule, LocalDate date) {
         return date.atTime(schedule.getStartTime());
     }
 
-    /** {@code null} when the schedule has no end time. */
+    /** {@code null} when the schedule has no end time; on the next day for a schedule past midnight. */
     public LocalDateTime endAt() {
-        return schedule.getEndTime() == null ? null : date.atTime(schedule.getEndTime());
+        if (schedule.getEndTime() == null) {
+            return null;
+        }
+        return (schedule.endsNextDay() ? date.plusDays(1) : date).atTime(schedule.getEndTime());
     }
 
     /** When to leave: the start minus travel time. */
