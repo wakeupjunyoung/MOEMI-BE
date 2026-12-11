@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +35,10 @@ import com.example.moemi.lifeindex.IndexValue;
 import com.example.moemi.lifeindex.LifeIndexService;
 import com.example.moemi.lifeindex.LifeIndexStatus;
 import com.example.moemi.lifeindex.LifeIndexType;
+import com.example.moemi.schedule.RepeatType;
+import com.example.moemi.schedule.Schedule;
+import com.example.moemi.schedule.ScheduleDraft;
+import com.example.moemi.schedule.ScheduleRepository;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,12 +54,16 @@ class ChecklistApiTest {
     @Autowired
     private ChecklistRepository checklistRepository;
 
+    @Autowired
+    private ScheduleRepository scheduleRepository;
+
     @MockitoBean
     private LifeIndexService lifeIndexService;
 
     @AfterEach
     void cleanUp() {
         checklistRepository.deleteAll();
+        scheduleRepository.deleteAll();
     }
 
     @Test
@@ -75,14 +85,27 @@ class ChecklistApiTest {
     @Test
     void scheduleChecklistsAreSeparateAndListedByDate() throws Exception {
         givenHighUv();
+        Long scheduleId = schedule(DEVICE, DATE);
         open(DEVICE, null);
-        open(DEVICE, 7L).andExpect(jsonPath("$.scheduleId").value(7));
+        open(DEVICE, scheduleId).andExpect(jsonPath("$.scheduleId").value(scheduleId));
         open("device-b-0000000000", null);
 
         mvc.perform(get("/api/checklists").header(DeviceId.HEADER, DEVICE).param("date", DATE.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[1].scheduleId").value(7));
+                .andExpect(jsonPath("$[1].scheduleId").value(scheduleId));
+    }
+
+    @Test
+    void scheduleMustBeTheDevicesOwnOnThatDate() throws Exception {
+        givenHighUv();
+        open(DEVICE, 999_999L)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_NOT_FOUND"));
+        open("device-b-0000000000", schedule(DEVICE, DATE)).andExpect(status().isNotFound());
+        open(DEVICE, schedule(DEVICE, DATE.plusDays(1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_DATE_MISMATCH"));
     }
 
     @Test
@@ -162,6 +185,12 @@ class ChecklistApiTest {
     private void givenHighUv() {
         DailyLifeIndex day = new DailyLifeIndex(DATE, List.of(IndexValue.of(LifeIndexType.UV, 7, DATE.atTime(6, 0))));
         given(lifeIndexService.findDay(any(), any())).willReturn(new DayLookup(LifeIndexStatus.OK, day));
+    }
+
+    private Long schedule(String device, LocalDate date) {
+        ScheduleDraft draft = new ScheduleDraft("미팅", date, LocalTime.of(14, 0), null, null, null, null, null,
+                RepeatType.NONE, null, null, null, null);
+        return scheduleRepository.save(Schedule.create(device, draft, LocalDateTime.of(2026, 10, 1, 9, 0))).getId();
     }
 
     private ResultActions open(String device, Long scheduleId) throws Exception {
