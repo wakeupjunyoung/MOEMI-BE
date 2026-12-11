@@ -38,7 +38,7 @@ import com.example.moemi.schedule.ScheduleRepository;
 @Import(FixedClockConfig.class)
 class ReminderApiTest {
 
-    private static final String DEVICE = "device-r";
+    private static final String DEVICE = "device-r-0000000000";
 
     @Autowired
     private MockMvc mvc;
@@ -115,6 +115,31 @@ class ReminderApiTest {
     }
 
     @Test
+    void editingAScheduleWithoutReminderFieldsKeepsItsReminderSetting() throws Exception {
+        Number id = readId(createSchedule("{\"title\":\"미팅\",\"date\":\"2026-10-30\",\"startTime\":\"14:00\"}"));
+        mvc.perform(put("/api/reminders/schedules/" + id).header(DeviceId.HEADER, DEVICE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false,\"anchor\":\"START\",\"offsetsMinutes\":[15]}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/api/schedules/" + id).header(DeviceId.HEADER, DEVICE).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"미팅(변경)\",\"date\":\"2026-10-30\",\"startTime\":\"15:00\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reminderEnabled").value(false))
+                .andExpect(jsonPath("$.reminderAnchor").value("START"))
+                .andExpect(jsonPath("$.reminderOffsetsMinutes", contains(15)));
+        upcoming().andExpect(jsonPath("$.reminders", hasSize(0)));
+
+        // An empty list (unlike a missing one) goes back to the default offsets.
+        mvc.perform(put("/api/schedules/" + id).header(DeviceId.HEADER, DEVICE).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"미팅\",\"date\":\"2026-10-30\",\"startTime\":\"15:00\","
+                                + "\"reminderEnabled\":true,\"reminderOffsetsMinutes\":[]}"))
+                .andExpect(jsonPath("$.reminderEnabled").value(true))
+                .andExpect(jsonPath("$.reminderAnchor").value("START"))
+                .andExpect(jsonPath("$.reminderOffsetsMinutes", hasSize(0)));
+    }
+
+    @Test
     void deletingAScheduleRemovesItsReminders() throws Exception {
         Number id = readId(createSchedule("{\"title\":\"미팅\",\"date\":\"2026-10-30\",\"startTime\":\"14:00\"}"));
         upcoming().andExpect(jsonPath("$.reminders", hasSize(1)));
@@ -167,6 +192,9 @@ class ReminderApiTest {
     void rejectsInvalidSettings() throws Exception {
         putSettings("{\"enabled\":true,\"defaultOffsetsMinutes\":[]}").andExpect(status().isBadRequest());
         putSettings("{\"enabled\":true,\"defaultOffsetsMinutes\":[1,2,3,4,5,6]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REMINDER"));
+        putSettings("{\"enabled\":true,\"defaultOffsetsMinutes\":[60,null]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REMINDER"));
         mvc.perform(get("/api/reminders/upcoming").header(DeviceId.HEADER, DEVICE).param("days", "30"))

@@ -22,14 +22,15 @@ public final class ReminderOffsets {
         if (offsets == null || offsets.isEmpty()) {
             return List.of();
         }
-        List<Integer> distinct = offsets.stream().distinct().sorted(Comparator.reverseOrder()).toList();
-        if (distinct.size() > MAX_COUNT) {
-            throw ApiException.badRequest("INVALID_REMINDER", "알림 시점은 최대 " + MAX_COUNT + "개까지 설정할 수 있습니다.");
-        }
-        for (Integer minutes : distinct) {
+        // Checked before sorting: sorting a list with a null in it would fail with a 500.
+        for (Integer minutes : offsets) {
             if (minutes == null || minutes < 0 || minutes > MAX_MINUTES) {
                 throw ApiException.badRequest("INVALID_REMINDER", "알림 시점은 0분에서 " + MAX_MINUTES + "분(7일) 전 사이여야 합니다.");
             }
+        }
+        List<Integer> distinct = offsets.stream().distinct().sorted(Comparator.reverseOrder()).toList();
+        if (distinct.size() > MAX_COUNT) {
+            throw ApiException.badRequest("INVALID_REMINDER", "알림 시점은 최대 " + MAX_COUNT + "개까지 설정할 수 있습니다.");
         }
         return distinct;
     }

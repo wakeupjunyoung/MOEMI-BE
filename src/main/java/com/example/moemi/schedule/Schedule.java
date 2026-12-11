@@ -57,6 +57,7 @@ public class Schedule {
     @Column(nullable = false)
     private LocalTime startTime;
 
+    /** Earlier than {@link #startTime} when the schedule ends the next day, e.g. 22:00 to 01:00. */
     private LocalTime endTime;
 
     @Column(length = PLACE_MAX_LENGTH)
@@ -141,18 +142,15 @@ public class Schedule {
         this.updatedAt = now;
     }
 
+    /** Whether the end falls on the day after the start (22:00 to 01:00). */
+    public boolean endsNextDay() {
+        return endTime != null && endTime.isBefore(startTime);
+    }
+
     public boolean occursOn(LocalDate day) {
         if (repeatUntil != null && day.isAfter(repeatUntil)) {
             return false;
         }
         return repeatType.matches(date, day);
-    }
-
-    /** Whether any occurrence can fall on or after {@code day}. */
-    public boolean occursOnOrAfter(LocalDate day) {
-        if (repeatType == RepeatType.NONE) {
-            return !date.isBefore(day);
-        }
-        return repeatUntil == null || !repeatUntil.isBefore(day);
     }
 }

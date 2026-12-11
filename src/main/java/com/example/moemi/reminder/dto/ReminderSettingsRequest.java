@@ -9,7 +9,8 @@ import jakarta.validation.constraints.NotNull;
 
 /**
  * @param anchor                DEPARTURE ("출발 N분 전") or START ("시작 N분 전"); {@code null} means DEPARTURE
- * @param defaultOffsetsMinutes minutes before the anchor, e.g. [60, 10] for 1 hour and 10 minutes before
+ * @param defaultOffsetsMinutes minutes before the anchor, e.g. [60, 10] for 1 hour and 10 minutes before;
+ *                              used by every schedule whose own {@code reminderOffsetsMinutes} is empty
  */
 public record ReminderSettingsRequest(
         @NotNull(message = "enabled를 입력해 주세요.") Boolean enabled,

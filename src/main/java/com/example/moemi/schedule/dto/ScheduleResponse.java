@@ -12,6 +12,7 @@ import com.example.moemi.schedule.ScheduleConflict;
 import com.example.moemi.schedule.travel.TravelMode;
 
 /**
+ * @param endsNextDay            the schedule ends after midnight, on the day after {@code date}
  * @param reminderEnabled        {@code null} when following the device's default
  * @param reminderOffsetsMinutes empty when following the device's default
  * @param conflicts conflicts the user confirmed when saving; shown as a warning, empty otherwise
@@ -22,6 +23,7 @@ public record ScheduleResponse(
         LocalDate date,
         LocalTime startTime,
         LocalTime endTime,
+        boolean endsNextDay,
         String place,
         Double placeLat,
         Double placeLng,
@@ -49,6 +51,7 @@ public record ScheduleResponse(
                 schedule.getDate(),
                 schedule.getStartTime(),
                 schedule.getEndTime(),
+                schedule.endsNextDay(),
                 schedule.getPlace(),
                 schedule.getPlaceLat(),
                 schedule.getPlaceLng(),

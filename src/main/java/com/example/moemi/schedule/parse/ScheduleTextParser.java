@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
  * Reads a Korean schedule sentence such as "내일 오후 2시에 강남에서 미팅" into its parts.
  * Rule-based on purpose: it never invents a value. A time without 오전/오후 is reported as
  * options, and anything it cannot find is listed as missing for the user to fill in.
+ * An end before the start is read as the next day only when it is unambiguous: a duration
+ * ("밤 11시 2시간"), or an end with its own 오전/새벽 or in 24-hour form ("밤 11시부터 새벽 1시까지").
  */
 public final class ScheduleTextParser {
 
@@ -37,6 +39,8 @@ public final class ScheduleTextParser {
     private static final Pattern PLACE = Pattern.compile("(\\S+?)에서(?=\\s|$)");
     private static final Pattern LEFTOVER_PARTICLES = Pattern.compile("(?<=^|\\s)(?:에|에서|부터|까지|~|-|,)(?=\\s|$)");
 
+    private static final int MINUTES_PER_DAY = 24 * 60;
+
     private static final Map<String, Integer> RELATIVE_OFFSETS = Map.of("오늘", 0, "내일", 1, "모레", 2, "글피", 3);
     private static final String WEEKDAYS = "월화수목금토일";
 
@@ -51,6 +55,7 @@ public final class ScheduleTextParser {
 
         LocalTime start = null;
         LocalTime end = null;
+        boolean endMayBeNextDay = false;
         List<LocalTime> startOptions = List.of();
         Matcher range = TIME_RANGE.matcher(working.text);
         if (range.find()) {
@@ -59,6 +64,9 @@ public final class ScheduleTextParser {
             start = startReading.time();
             startOptions = startReading.options();
             end = endReading.time() != null ? endReading.time() : laterOption(endReading.options(), start);
+            boolean ownMeridiem = range.group(1 + TIME_GROUPS) != null;
+            boolean twentyFourHour = endReading.time() != null && endReading.meridiem() == null;
+            endMayBeNextDay = ownMeridiem || twentyFourHour;
             working.consume(range);
         } else {
             Matcher single = SINGLE_TIME.matcher(working.text);
@@ -77,18 +85,22 @@ public final class ScheduleTextParser {
         if (duration.find()) {
             if (start != null && end == null) {
                 int minutes = Integer.parseInt(duration.group(1)) * 60 + (duration.group(2) != null ? 30 : 0);
-                LocalTime computed = start.plusMinutes(minutes);
-                if (computed.isAfter(start)) {
-                    end = computed;
-                } else {
-                    notes.add("종료 시각이 다음 날로 넘어가 비워 두었습니다.");
+                if (minutes > 0 && minutes < MINUTES_PER_DAY) {
+                    end = start.plusMinutes(minutes);
+                    endMayBeNextDay = true;
+                } else if (minutes >= MINUTES_PER_DAY) {
+                    notes.add("하루 이상 걸리는 일정은 종료 시각을 비워 두었습니다.");
                 }
             }
             working.consume(duration);
         }
         if (end != null && start != null && !end.isAfter(start)) {
-            notes.add("종료 시각이 시작 시각보다 빨라 비워 두었습니다.");
-            end = null;
+            if (endMayBeNextDay && end.isBefore(start)) {
+                notes.add("다음 날 " + end + "에 끝나는 일정으로 읽었습니다.");
+            } else {
+                notes.add("종료 시각이 시작 시각보다 빨라 비워 두었습니다.");
+                end = null;
+            }
         }
 
         String place = null;

@@ -13,6 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,7 +23,9 @@ import lombok.NoArgsConstructor;
  * Names are stored with the TAGO ids so the list works even when TAGO cannot be reached.
  */
 @Entity
-@Table(name = "transit_favorite", indexes = @Index(name = "idx_transit_favorite_device", columnList = "device_id, sort_order"))
+@Table(name = "transit_favorite",
+        indexes = @Index(name = "idx_transit_favorite_device", columnList = "device_id, sort_order"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_transit_favorite_target", columnNames = {"device_id", "target_key"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Favorite {
@@ -76,6 +79,13 @@ public class Favorite {
     private LocalDateTime createdAt;
 
     /**
+     * What the favorite points at, as one value ({@code STOP_ROUTE:24:GJB5000001:GJB300}), so the database
+     * rejects the same favorite added twice at the same moment. Nullable only for rows saved before it existed.
+     */
+    @Column(name = "target_key", length = 100)
+    private String targetKey;
+
+    /**
      * @param stop  stop fields, or {@code null} for a ROUTE favorite
      * @param route route fields, or {@code null} for a STOP favorite
      */
@@ -99,6 +109,8 @@ public class Favorite {
         favorite.alias = alias;
         favorite.sortOrder = sortOrder;
         favorite.createdAt = now;
+        favorite.targetKey = String.join(":", type.name(), cityCode,
+                favorite.nodeId == null ? "" : favorite.nodeId, favorite.routeId == null ? "" : favorite.routeId);
         return favorite;
     }
 

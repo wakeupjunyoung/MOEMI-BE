@@ -45,6 +45,32 @@ class ScheduleTextParserTest {
     }
 
     @Test
+    void durationPastMidnightEndsTheNextDay() {
+        ParsedSchedule parsed = ScheduleTextParser.parse("내일 밤 11시 야간 작업 2시간", TODAY);
+
+        assertThat(parsed.startTime()).isEqualTo(LocalTime.of(23, 0));
+        assertThat(parsed.endTime()).isEqualTo(LocalTime.of(1, 0));
+        assertThat(parsed.notes()).anyMatch(note -> note.contains("다음 날"));
+    }
+
+    @Test
+    void rangeEndingWithItsOwnMeridiemCanEndTheNextDay() {
+        ParsedSchedule parsed = ScheduleTextParser.parse("내일 밤 11시부터 새벽 2시까지 야간 작업", TODAY);
+
+        assertThat(parsed.startTime()).isEqualTo(LocalTime.of(23, 0));
+        assertThat(parsed.endTime()).isEqualTo(LocalTime.of(2, 0));
+        assertThat(parsed.title()).isEqualTo("야간 작업");
+    }
+
+    @Test
+    void ambiguousEarlierEndIsLeftEmpty() {
+        ParsedSchedule parsed = ScheduleTextParser.parse("내일 오후 3시부터 2시까지 회의", TODAY);
+
+        assertThat(parsed.startTime()).isEqualTo(LocalTime.of(15, 0));
+        assertThat(parsed.endTime()).isNull();
+    }
+
+    @Test
     void timeWithoutMeridiemIsLeftEmptyWithOptions() {
         ParsedSchedule parsed = ScheduleTextParser.parse("11월 3일 3시 반 치과", TODAY);
 

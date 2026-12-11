@@ -22,14 +22,20 @@ import jakarta.validation.constraints.Size;
  * A schedule as the user confirmed it. Suggested values (from /parse or /travel-time) must be sent
  * here explicitly; nothing is saved from a suggestion alone.
  *
+ * @param endTime          earlier than {@code startTime} for a schedule that ends the next day (22:00 to 01:00);
+ *                         equal to it is rejected
  * @param travelMinutes    the travel time the user plans with, e.g. 30 for a 25-minute estimate
  * @param travelMode       WALK or BUS; {@code null} when not set
  * @param repeatType       {@code null} means NONE
  * @param reminderEnabled  feature 6: reminders on/off for this schedule; {@code null} follows the default setting
+ *                         on create and keeps the current value on update
  * @param reminderAnchor   feature 6: DEPARTURE ("출발 N분 전") or START; {@code null} follows the default setting
- * @param reminderOffsetsMinutes feature 6: minutes before the anchor, e.g. [60, 10]; empty follows the default
- * @param overlapConfirmed send {@code true} after the user has seen the conflict warning; otherwise a
- *                         conflicting schedule is rejected with 409 SCHEDULE_CONFLICT
+ *                         on create and keeps the current value on update
+ * @param reminderOffsetsMinutes feature 6: minutes before the anchor, e.g. [60, 10]; empty follows the default,
+ *                         {@code null} does too on create and keeps the current value on update.
+ *                         Same values as {@code offsetsMinutes} of PUT /api/reminders/schedules/{id}
+ * @param conflictConfirmed send {@code true} after the user has seen the conflict warning (OVERLAP or
+ *                         NOT_ENOUGH_TIME); otherwise a conflicting schedule is rejected with 409 SCHEDULE_CONFLICT
  */
 public record ScheduleRequest(
         @NotBlank(message = "일정 제목을 입력해 주세요.")
@@ -53,7 +59,7 @@ public record ScheduleRequest(
         Boolean reminderEnabled,
         ReminderAnchor reminderAnchor,
         List<Integer> reminderOffsetsMinutes,
-        Boolean overlapConfirmed) {
+        Boolean conflictConfirmed) {
 
     public ScheduleDraft toDraft() {
         return new ScheduleDraft(title.trim(), date, startTime, endTime, blankToNull(place), placeLat, placeLng,
@@ -61,8 +67,8 @@ public record ScheduleRequest(
                 travelMinutes, travelMode);
     }
 
-    public boolean isOverlapConfirmed() {
-        return Boolean.TRUE.equals(overlapConfirmed);
+    public boolean isConflictConfirmed() {
+        return Boolean.TRUE.equals(conflictConfirmed);
     }
 
     private static String blankToNull(String value) {

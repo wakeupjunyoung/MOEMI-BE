@@ -26,9 +26,9 @@ public class DeviceIdArgumentResolver implements HandlerMethodArgumentResolver {
         if (value.isEmpty()) {
             throw ApiException.badRequest("DEVICE_ID_REQUIRED", DeviceId.HEADER + " 헤더가 필요합니다.");
         }
-        if (value.length() > DeviceId.MAX_LENGTH) {
-            throw ApiException.badRequest("INVALID_DEVICE_ID",
-                    DeviceId.HEADER + " 헤더는 " + DeviceId.MAX_LENGTH + "자 이하여야 합니다.");
+        if (!DeviceId.FORMAT.matcher(value).matches()) {
+            throw ApiException.badRequest("INVALID_DEVICE_ID", DeviceId.HEADER + " 헤더는 영문·숫자·'-'·'_'로 된 "
+                    + DeviceId.MIN_LENGTH + "~" + DeviceId.MAX_LENGTH + "자여야 합니다. 앱 설치 시 만든 UUID를 보내 주세요.");
         }
         return new DeviceId(value);
     }
